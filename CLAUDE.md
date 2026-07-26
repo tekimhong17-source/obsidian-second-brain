@@ -13,7 +13,9 @@ If you are Claude operating on a user's vault, you want `_CLAUDE.md` inside thei
 - `scripts/` - Python helpers (`bootstrap_vault.py`, `vault_health.py`, the `research/` toolkit), plus `build.sh` (the adapter orchestrator) and `lib.sh`.
 - `adapters/` - platform translation layer. `lib.sh` holds shared parsing helpers. `claude-code/`, `codex-cli/`, `gemini-cli/`, `opencode/`, `hermes/`, `pi/`, `agent-skills/` each ship an `adapter.sh`.
 - `dist/` - build output, one tree per platform. **Gitignored.** Regenerate with `bash scripts/build.sh` (all platforms) or `bash scripts/build.sh --platform <name>`.
-- `hooks/` - Claude Code hooks shipped with the skill.
+- `integrations/obsidian-mcp-server/` - MCP server exposing the vault as tools (search/read/save) for any MCP client. Vault logic lives in `vault_ops.py` (pure stdlib); protocol round-trip verified by `live_test.py`.
+- `hooks/` - hooks shipped with the skill: `validate-ai-first.sh` (vault-write validation), `obsidian-recall.py` (opt-in bounded vault recall on every prompt, fail-closed), `obsidian-bg-agent.sh` (scheduled agent runner), plus Hermes session hooks and example configs.
+- `examples/sample-vault/` - a small demo vault for testing commands against.
 - `SKILL.md` - full operating manual loaded by Claude when the skill activates.
 - `architecture.md` - how the layers fit together.
 - `README.md` - public-facing docs on github.com.
@@ -66,7 +68,7 @@ ln -s commands/* ~/.claude/commands/
 
 Then restart Claude Code and run the command against a test vault. Command behavior itself is still verified manually: run the command, inspect the resulting vault notes, confirm AI-first compliance.
 
-There is a smoke-test suite (`tests/test_smoke.py`) that guards the build pipeline (adapter output paths, `vault_health` JSON, OKF export, and similar). CI runs it on every push. Run it locally before pushing any change to `adapters/`, `scripts/`, or `commands/`:
+There is a pytest suite under `tests/` - `test_smoke.py` guards the build pipeline (adapter output paths, `vault_health` JSON, OKF export, and similar), and roughly thirty sibling test files cover script behavior (vault health precision, link graph, freshness lint, hooks, plugin manifest drift, Unicode handling, and more). CI runs it on every push. Run it locally before pushing any change to `adapters/`, `scripts/`, `hooks/`, `integrations/`, or `commands/`:
 
 ```bash
 uv run pytest -q
