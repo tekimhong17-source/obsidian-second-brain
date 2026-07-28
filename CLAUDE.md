@@ -90,3 +90,60 @@ If you change an adapter's output layout, update the matching assertion in `test
 - Do not invent rates, dates, or relationships when writing project notes - mark unknowns as `TBD`.
 - **Contributors:** do not push to `main` directly - open a PR.
 - **Maintainer (Eugeniu) and Claude assisting him:** may push to `main` directly when working solo. PRs are optional, not mandatory.
+
+## gstack
+
+gstack is installed at `~/.claude/skills/gstack` and provides the skills listed below.
+
+### Web browsing
+
+Use the **`/browse`** skill from gstack for **all** web browsing: navigating pages,
+reading content, taking screenshots, filling forms, inspecting the DOM, and any QA
+or dogfooding against a live site.
+
+**Never use `mcp__claude-in-chrome__*` tools.** They are slow and unreliable. Route
+every browser interaction through `/browse` (or the binary directly at
+`~/.claude/skills/gstack/browse/dist/browse <command>`).
+
+### Available skills
+
+| Skill | Use it for |
+|-------|------------|
+| `/office-hours` | YC-style product diagnostic and builder brainstorm |
+| `/plan-ceo-review` | Founder-mode plan review: strategy and scope |
+| `/plan-eng-review` | Eng-manager-mode plan review: architecture |
+| `/plan-design-review` | Designer's-eye plan review |
+| `/design-consultation` | Build a design system from scratch |
+| `/design-shotgun` | Generate and compare visual design variants |
+| `/design-html` | Produce production-quality HTML/CSS from a design |
+| `/review` | Code review of a diff or PR |
+| `/ship` | Ship workflow: test, review, version, CHANGELOG, PR |
+| `/land-and-deploy` | Merge, deploy, then verify with a canary |
+| `/canary` | Post-deploy monitoring loop |
+| `/benchmark` | Performance regression detection |
+| `/browse` | Headless browser: the only approved web-browsing path |
+| `/connect-chrome` | Launch GStack Browser (Chromium with the sidebar extension) |
+| `/qa` | QA a web app and fix the bugs found |
+| `/qa-only` | QA a web app, report only, no fixes |
+| `/design-review` | Visual polish audit plus fix loop |
+| `/setup-browser-cookies` | Import real browser cookies into the browse session |
+| `/setup-deploy` | One-time deploy configuration |
+| `/setup-gbrain` | Set up gbrain semantic code and memory search |
+| `/retro` | Engineering retrospective |
+| `/investigate` | Systematic root-cause debugging |
+| `/document-release` | Post-ship documentation update |
+| `/document-generate` | Generate missing docs (Diataxis: tutorial, how-to, reference, explanation) |
+| `/codex` | Second opinion via the OpenAI Codex CLI |
+| `/cso` | Security audit: OWASP Top 10 plus STRIDE |
+| `/autoplan` | Full auto-review pipeline: CEO, design, eng, DX |
+| `/plan-devex-review` | Developer-experience plan review |
+| `/devex-review` | Live developer-experience audit |
+| `/careful` | Safety guardrails on destructive commands |
+| `/freeze` | Restrict edits to a specific directory for the session |
+| `/guard` | Full safety mode: destructive-command warnings plus scoped edits |
+| `/unfreeze` | Clear the boundary set by `/freeze` |
+| `/gstack-upgrade` | Upgrade gstack to the latest version |
+| `/learn` | Manage project learnings |
+
+When a request matches one of these, invoke the skill rather than improvising. When
+in doubt, invoke the skill.
