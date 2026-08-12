@@ -105,28 +105,34 @@ fi
 
 HOOK_CMD="$HOOK_SCRIPT"
 
-# Check if hook already exists
-EXISTING=$(jq -r '
-  .hooks.PostCompact // [] |
-  .[].hooks // [] |
-  .[].command // ""
-' "$SETTINGS" 2>/dev/null | grep -F "$HOOK_CMD" || true)
+BEFORE_POSTCOMPACT=$(jq -c '.hooks.PostCompact // []' "$SETTINGS")
 
-if [[ -n "$EXISTING" ]]; then
-  yellow "   PostCompact hook already configured - skipping"
-else
-  jq --arg cmd "$HOOK_CMD" '
-    .hooks = (.hooks // {}) |
-    .hooks.PostCompact = (.hooks.PostCompact // []) + [{
-      "matcher": "",
-      "hooks": [{
-        "type": "command",
-        "command": $cmd,
-        "timeout": 10,
-        "async": true
+# Match on the script name rather than the full path. The same hook can already be
+# registered under a different path prefix (the canonical ~/.claude/skills symlink vs
+# this clone, or a clone that has since moved), and a full-path match would miss it and
+# append a duplicate that fires the hook twice. Drop every prior entry, then re-add one.
+jq --arg cmd "$HOOK_CMD" --arg name "obsidian-bg-agent.sh" '
+  .hooks = (.hooks // {}) |
+  .hooks.PostCompact = (
+    [ (.hooks.PostCompact // [])[]
+      | .hooks = [ (.hooks // [])[] | select(((.command // "") | contains($name)) | not) ]
+    ]
+    | map(select((.hooks | length) > 0))
+    + [{
+        "matcher": "",
+        "hooks": [{
+          "type": "command",
+          "command": $cmd,
+          "timeout": 10,
+          "async": true
+        }]
       }]
-    }]
-  ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+  )
+' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+
+if [[ "$BEFORE_POSTCOMPACT" == "$(jq -c '.hooks.PostCompact // []' "$SETTINGS")" ]]; then
+  yellow "   PostCompact hook already configured - unchanged"
+else
   green "   PostCompact hook registered (inert by default)"
   echo "      Background agent is OPT-IN - it writes unattended, so it ships off."
   echo "      To enable: set OBSIDIAN_BG_AGENT_ENABLED=1 in the env section of"
@@ -135,27 +141,41 @@ fi
 
 # ── add SessionStart hook ────────────────────────────────────────────────────
 
-SESSION_HOOK_CMD="python3 $SESSION_HOOK"
-
-EXISTING_SESSION=$(jq -r '
-  .hooks.SessionStart // [] |
-  .[].hooks // [] |
-  .[].command // ""
-' "$SETTINGS" 2>/dev/null | grep -F "$SESSION_HOOK" || true)
-
-if [[ -n "$EXISTING_SESSION" ]]; then
-  yellow "   SessionStart hook already configured - skipping"
+# Prefer the canonical skill-install location (the symlink or clone install.sh sets up)
+# so the entry stays valid if this repo later moves; fall back to this clone when that
+# path is absent. setup_settings_hook.py registers the same command, so the two agree.
+CANONICAL_SESSION_HOOK="$HOME/.claude/skills/obsidian-second-brain/hooks/load_vault_context.py"
+if [[ -e "$CANONICAL_SESSION_HOOK" ]]; then
+  SESSION_HOOK_CMD="python3 $CANONICAL_SESSION_HOOK"
 else
-  jq --arg cmd "$SESSION_HOOK_CMD" '
-    .hooks = (.hooks // {}) |
-    .hooks.SessionStart = (.hooks.SessionStart // []) + [{
-      "matcher": "",
-      "hooks": [{
-        "type": "command",
-        "command": $cmd
+  SESSION_HOOK_CMD="python3 $SESSION_HOOK"
+fi
+
+BEFORE_SESSION=$(jq -c '.hooks.SessionStart // []' "$SETTINGS")
+
+# Same script-name match as PostCompact above: install.sh registers this hook under the
+# canonical path, so matching the full path would append a second copy and inject the
+# vault manual twice per session.
+jq --arg cmd "$SESSION_HOOK_CMD" --arg name "load_vault_context.py" '
+  .hooks = (.hooks // {}) |
+  .hooks.SessionStart = (
+    [ (.hooks.SessionStart // [])[]
+      | .hooks = [ (.hooks // [])[] | select(((.command // "") | contains($name)) | not) ]
+    ]
+    | map(select((.hooks | length) > 0))
+    + [{
+        "matcher": "",
+        "hooks": [{
+          "type": "command",
+          "command": $cmd
+        }]
       }]
-    }]
-  ' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+  )
+' "$SETTINGS" > "$SETTINGS.tmp" && mv "$SETTINGS.tmp" "$SETTINGS"
+
+if [[ "$BEFORE_SESSION" == "$(jq -c '.hooks.SessionStart // []' "$SETTINGS")" ]]; then
+  yellow "   SessionStart hook already configured - unchanged"
+else
   green "   SessionStart hook wired (injects _CLAUDE.md once per session)"
 fi
 

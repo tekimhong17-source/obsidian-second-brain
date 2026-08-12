@@ -951,6 +951,59 @@ def test_update_vault_integration_script_guards():
         assert "unknown platform" in bogus.stderr
 
 
+def test_setup_scripts_register_each_hook_once(tmp_path):
+    """install.sh (via setup_settings_hook.py) and setup.sh both register the
+    SessionStart context hook, but under different path prefixes - the canonical
+    ~/.claude/skills location vs this clone. Matching on the full path meant each
+    missed the other's entry and appended a duplicate, so the hook fired twice per
+    session and injected _CLAUDE.md twice. Both now match on script name, so any
+    run order converges on exactly one entry per hook - while leaving unrelated
+    hooks and env keys alone, and clearing stale paths from a clone that moved."""
+    def hook_commands(settings_file, event):
+        payload = json.loads(settings_file.read_text(encoding="utf-8"))
+        return [h.get("command", "")
+                for group in payload.get("hooks", {}).get(event, [])
+                for h in group.get("hooks", [])]
+
+    home = tmp_path / "home"
+    (home / ".claude" / "skills").mkdir(parents=True)
+    (home / ".claude" / "skills" / "obsidian-second-brain").symlink_to(REPO_ROOT)
+    vault = home / "vault"
+    vault.mkdir()
+
+    settings = home / ".claude" / "settings.json"
+    # An unrelated user hook, plus a stale entry left by a clone that has since moved.
+    settings.write_text(json.dumps({
+        "hooks": {"SessionStart": [{"matcher": "", "hooks": [
+            {"type": "command", "command": "echo unrelated-user-hook"},
+            {"type": "command", "command": "python3 /old/moved/clone/hooks/load_vault_context.py"},
+        ]}]},
+        "env": {"UNRELATED_VAR": "keep-me"},
+    }), encoding="utf-8")
+
+    env = dict(os.environ, HOME=str(home))
+    register = [sys.executable, "scripts/setup_settings_hook.py"]
+    setup = ["bash", "scripts/setup.sh", str(vault)]
+
+    # Both orders, run twice over, must all land on the same single-entry state.
+    for argv in (register, setup, setup, register, setup):
+        done = subprocess.run(argv, cwd=REPO_ROOT, env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+
+    session = hook_commands(settings, "SessionStart")
+    assert len([c for c in session if "load_vault_context.py" in c]) == 1, session
+    assert not [c for c in session if "/old/moved/" in c], session
+    assert "echo unrelated-user-hook" in session
+
+    post = hook_commands(settings, "PostCompact")
+    assert len([c for c in post if "obsidian-bg-agent.sh" in c]) == 1, post
+
+    payload = json.loads(settings.read_text(encoding="utf-8"))
+    assert payload["env"]["UNRELATED_VAR"] == "keep-me"
+    assert payload["env"]["OBSIDIAN_VAULT_PATH"] == str(vault)
+
+
 def test_retrieval_eval_external_mode(tmp_path):
     """--mode external benchmarks any engine via RETRIEVAL_EVAL_EXTERNAL_CMD:
     the command gets the query as final argv and prints ranked paths (JSON
